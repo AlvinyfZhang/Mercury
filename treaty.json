@@ -1,0 +1,20 @@
+{
+  "name": "外交部条约数据库",
+  "output": "条约数据",
+  "allowed_hosts": ["treaty.mfa.gov.cn"],
+  "encoding": "utf-8",
+  "workers": 3,
+  "interval": 0.5,
+  "sources": [
+    {"name": "全部", "url": "https://treaty.mfa.gov.cn/web/allinfos.jsp?nPageIndex_={page}"},
+    {"name": "保存机关", "url": "https://treaty.mfa.gov.cn/web/jiguantiaoyue.jsp?nPageIndex_={page}"}
+  ],
+  "pagination": {"selector": ".page_go", "pattern": "(\\d+)\\s*/\\s*(\\d+)"},
+  "item_selector": ".nr_left_nr_s01 a[href]",
+  "title_selector": ".neirongp",
+  "body_selector": ".neirong",
+  "table_selector": ".tab_con_a",
+  "subtable_selector": ".country_list",
+  "attachment_selector": ".neirong a[href*='/tykfiles/'], .neirong a[href$='.pdf' i]",
+  "profile": "mfa"
+}

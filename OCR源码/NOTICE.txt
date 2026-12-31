@@ -1,0 +1,5 @@
+纸页 OCR • 本机版
+Tesseract 5.5.2 https://github.com/tesseract-ocr/tesseract (Apache 2.0)
+tessdata_fast 4.1.0 https://github.com/tesseract-ocr/tessdata_fast (Apache 2.0)
+Leptonica 1.85.0 https://github.com/DanBloomberg/leptonica (see leptonica-license.txt)
+Full licenses are included in Resources. The OCR engines and language files run locally.

@@ -1,0 +1,16 @@
+{
+  "name": "公开通知示例",
+  "output": "通知数据",
+  "allowed_hosts": ["example.org"],
+  "encoding": "utf-8",
+  "workers": 2,
+  "interval": 1,
+  "sources": [
+    {"name": "通知公告", "url": "https://example.org/news?page={page}", "pages": 3}
+  ],
+  "item_selector": ".news-list a[href]",
+  "title_selector": "h1",
+  "body_selector": ".article",
+  "fields": {"发布日期": ".date", "发布单位": ".author"},
+  "attachment_selector": ".article a[href$='.pdf' i]"
+}

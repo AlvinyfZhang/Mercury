@@ -1,0 +1,18 @@
+.venv/
+.browsers/
+.mercury*/
+.ocr-build/
+.web-build/
+*.app/
+*.zip
+*.dmg
+*.cnf
+.env*
+__pycache__/
+*.pyc
+.DS_Store
+条约数据/
+网页采集/
+Mercury OCR/
+*.part
+*.log

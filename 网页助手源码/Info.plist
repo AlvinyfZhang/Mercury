@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>网页采集助手</string>
+<key>CFBundleDisplayName</key><string>网页采集助手</string>
+<key>CFBundleIdentifier</key><string>local.treaty.WebCollector</string>
+<key>CFBundleExecutable</key><string>WebCollector</string>
+<key>CFBundleIconFile</key><string>WebCollector.icns</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>NSAppleEventsUsageDescription</key><string>在你四指轻点或使用快捷键时仅读取前台浏览器的当前网址，用于分析公开网页。</string>
+<key>NSInputMonitoringUsageDescription</key><string>检测短暂的四指轻点手势，不保留触控轨迹。</string>
+</dict></plist>

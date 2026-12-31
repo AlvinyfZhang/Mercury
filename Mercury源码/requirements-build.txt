@@ -1,0 +1,10 @@
+numpy==2.2.6
+onnxruntime==1.23.2
+opencv-python-headless==4.12.0.88
+pymupdf==1.26.7
+pyinstaller==6.22.3
+rapidfuzz==3.14.3
+cmake==3.31.10
+ninja==1.13.2
+geonamescache==3.0.2
+PyMySQL==1.2.4
