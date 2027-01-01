@@ -19,7 +19,9 @@ active=None
 def send(**values):events.put(values)
 def execute(request,accept=None):
     global active
-    command=[sys.executable,'-X','utf8',str(HOME/'app/core.py')]
+    # Use console Python with CREATE_NO_WINDOW for reliable piped stdin/out.
+    interpreter=str(HOME/'python.exe') if os.name=='nt' else sys.executable
+    command=[interpreter,'-X','utf8',str(HOME/'app/core.py')]
     with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
         cwd=WORK,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as proc:
         if request['op']=='crawl':active=proc
@@ -153,7 +155,17 @@ def bridge(source,q):
         while len(out)<40:
             try:out.append(events.get_nowait())
             except queue.Empty:break
-        if any(item.get('focus') for item in out):source['page'].bring_to_front()
+        if any(item.get('focus') for item in out):
+            source['page'].bring_to_front()
+            if os.name=='nt':
+                import ctypes as c
+                ui=c.windll.user32
+                ui.FindWindowW.restype=c.c_void_p
+                win=ui.FindWindowW('Chrome_WidgetWin_1','Mercury')
+                if win:
+                    hwnd=c.c_void_p(win)
+                    if ui.IsIconic(hwnd):ui.ShowWindow(hwnd,9)
+                    if not ui.SetForegroundWindow(hwnd):ui.FlashWindow(hwnd,True)
         return out
     if q['op']=='gesture':triple=q['enabled'] is True
     elif q['op']=='stop':

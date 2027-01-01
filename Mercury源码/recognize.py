@@ -275,6 +275,52 @@ def plain(lines):
         prev=b
     return '\n'.join(result)
 
+def recover_signing_lines(lines,img,model,stamps,notes):
+    """Re-read mixed baseline lines and text at a seal rim. Never use catalogue values."""
+    H,W=img.shape
+    heights=[b['h'] for b in lines if len(b['t'])>=12]
+    typical=statistics.median(heights or [.022*H])
+    for b in lines:
+        x,y,w,h=[b[k] for k in 'xywh']
+        if re.fullmatch(r'[在于於][一-龥·]{1,14}',norm(b['t'])):
+            for sx,sy,r in stamps:
+                if not (sy+.48*r < y+h/2 < sy+1.4*r and sx < x < sx+2*r):continue
+                left=max(0,round(sx-1.45*r));right=min(W,round(x+w))
+                center=y+h/2
+                if any(a is not b and a['x']+a['w']>left and a['x']<right and abs(a['y']+a['h']/2-center)<h*.55 for a in lines):continue
+                notes.add('field')
+                candidates=[]
+                for margin in (.7,.6,.45,.8):
+                    stripe=img[max(0,round(center-margin*h)):round(center+margin*h),left:right]
+                    text,score=model.predict(stripe)
+                    value=fmt(text)
+                    if score>.75 and field(value)[0] and norm(value).endswith(norm(b['t'])):
+                        candidates.append((value,score))
+                if candidates:
+                    value,score=max(candidates,key=lambda v:v[1])
+                    b.update(alternative=b['t'],t=value,c=score,fieldCandidate=True,x=left,w=right-left)
+                break
+        if not (w>.29*W and h>1.5*typical and b['c']<.87 and re.match(r'^(?:D\w{0,5}|Sign\w*)\s+i',b['t'],re.I)):continue
+        # Detect whole printed phrases on distinct stripes. Preserve unresolved handwriting.
+        detected=[]
+        for start in (.19,.24,.30,.12):
+            roi=img[round(y)+int(h*start):round(y)+int(.91*h),round(x):round(x+w)]
+            text,score=model.predict(roi)
+            text=fmt(re.sub(r'\b((?:19|20)\d) (\d)\b',r'\1\2',text))
+            if score>=.72 and re.match(r'^(done in (dupli|tripli)cate|signed )',text,re.I):
+                detected.append((text,score))
+        if not detected:continue
+        notes.add('field')
+        valid=[v for v in detected if all(field(v[0]))]
+        if valid:
+            text,score=max(valid,key=lambda item:item[1])
+        else:
+            # A partial place name must not be expanded to a guessed city.
+            text,score=max(detected,key=lambda item:(len(item[0]),item[1]))
+            text=re.sub(r'\bin(?=[A-Z])','in ',text)
+        if len(text)>len(b['t']):
+            b.update(t=text,alternative=b['t'],fieldCandidate=True,c=score)
+
 class Reader:
     def __init__(self,lang,attempt):
         self.lang=lang
@@ -326,6 +372,8 @@ class Reader:
                 lines=self.scan(img,'tess:'+fallback)
                 method='Tesseract'
             stamps=seals(img)
+            if last and lines and self.model is not None:
+                recover_signing_lines(lines,img,self.model,stamps,notes)
             chinese=self.lang=='chi_sim' or (self.lang=='auto' and has_cn(''.join(b['t'] for b in lines)))
             if chinese:
                 if self.model is None:self.model=LocalLines()
@@ -334,7 +382,7 @@ class Reader:
                 if recovered or missing:notes.add('coverage')
                 lines+=recovered
                 for b in lines:
-                    if b.get('recovered') or b['w']<.8*b['h']:continue
+                    if b.get('recovered') or b.get('fieldCandidate') or b['w']<.8*b['h']:continue
                     t=b['t']
                     # Large front-page headings can lose an interior glyph at high confidence.
                     # Require an independent second crop to agree and flag the result for review.
@@ -344,7 +392,7 @@ class Reader:
                             b['alternative']=tight
                             notes.add('disagree')
                             if len(tight)==len(t)+1 and any(tight[:i]+tight[i+1:]==t and has_cn(tight[i]) for i in range(1,len(t))):
-                                extra,quality=self.model.predict(crop(img,b,-.09))
+                                extra,quality=self.model.predict(crop(img,b,-.12))
                                 if extra==tight and quality>.90:
                                     b.update(t=tight,c=min(score,quality),alternative=t)
                                     continue
@@ -372,6 +420,7 @@ class Reader:
                 for b in lines:
                     if not re.search('done (in|at)|signed (at|in)|'+MONTH,b['t'],re.I):continue
                     if not re.search('done|signed|on [0-9]',b['t'],re.I):continue
+                    if b.get('fieldCandidate'):continue
                     roi=crop(img,b,.17)
                     if not roi.size:continue
                     extra=self.scan(roi,'eng')
