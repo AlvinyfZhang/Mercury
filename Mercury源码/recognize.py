@@ -1,19 +1,17 @@
 """Local vision and handwriting readers. All processing is local, with no model downloads."""
 import json, os, re, struct, subprocess, sys, math
 from pathlib import Path
-import cv2 as cv
+import image_ops as cv
+from scipy import ndimage
 import numpy as np
-import pymupdf as fitz
-cv.setNumThreads(1)
+from pdf_engine import Document
 BASE=Path(__file__).resolve().parent
 RES=Path(os.environ.get("MERCURY_RESOURCES", BASE))
 NATIVE=Path(os.environ.get("MERCURY_SCAN",BASE.parent/'.mercury/NativeScan'))
 DATA=Path(os.environ.get("MERCURY_TESS",BASE.parent/'.mercury/tessdata'))
 SPECIAL={'ell','fas','aze','bos','hrv','isl','kir','mkd','mon','srp','srp_latn','tgk'}
 def raster(page,edge=2380,gray=True):
-    scale=edge/max(page.rect.width,page.rect.height)
-    pix=page.get_pixmap(matrix=fitz.Matrix(scale,scale),colorspace=fitz.csGRAY if gray else fitz.csRGB,alpha=False)
-    return np.frombuffer(pix.samples,dtype=np.uint8).reshape((pix.height,pix.width) if gray else (pix.height,pix.width,3))
+    return page.raster(edge,gray)
 
 class Native:
     def __init__(self,lang,retry=False):
@@ -25,7 +23,7 @@ class Native:
         data=self.p.stdout.readline()
         if not data:raise ValueError('Native recognizer stopped')
         lines=json.loads(data)
-        if lines is None:raise ValueError('Vision did not return a result')
+        if lines is None:raise ValueError('Tesseract did not return a result')
         return lines
     def close(self):
         try:
@@ -46,11 +44,11 @@ class LocalLines:
         opts.add_session_config_entry('session.intra_op.allow_spinning','0')
         self.model=ort.InferenceSession(str(RES/'Models/inference.onnx'),opts,providers=['CPUExecutionProvider'])
         self.input=self.model.get_inputs()[0].name
-        self.keys=json.loads((RES/'Models/vocab.json').read_text())
+        self.keys=json.loads((RES/'Models/vocab.json').read_text('utf8'))
     def predict(self,img):
         if img.size==0:return '',0
         width=max(12,min(1600,round(img.shape[1]*48/img.shape[0])))
-        crop=cv.resize(img,(width,48),interpolation=cv.INTER_AREA if img.shape[0]>48 else cv.INTER_LINEAR)
+        crop=cv.resize(img,(width,48))
         x=np.zeros((1,3,48,max(80,math.ceil(width/16)*16)),np.float32)
         x[0,:,:,:width]=crop/127.5-1.
         data=self.model.run(None,{self.input:x})[0][0]
@@ -126,16 +124,7 @@ def field(t):
     return dt,place
 
 def native_lines(p):
-    data=p.get_text('dict',flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
-    lines=[]
-    for block in data.get('blocks',[]):
-        for line in block.get('lines',[]):
-            text=''.join(span['text'] for span in line['spans']).strip()
-            b=fitz.Rect(line['bbox'])*p.rotation_matrix
-            if text and not b.is_empty:
-                lines.append(dict(t=text,x=b.x0,y=b.y0,w=b.width,h=b.height,c=1.,
-                                  bold=any(span['flags'] & 16 for span in line['spans'])))
-    return lines
+    return list(p.lines())
 
 def groups(lines):
     bands=[]
@@ -153,17 +142,15 @@ def seals(img):
     # Contour circularity, foreground density and internal closed regions, including black imprints.
     h,w=img.shape
     scale=min(1,1200/max(h,w))
-    small=cv.resize(img,None,fx=scale,fy=scale,interpolation=cv.INTER_AREA)
-    mask=cv.threshold(small,150,255,cv.THRESH_BINARY_INV)[1]
-    mask=cv.morphologyEx(mask,cv.MORPH_CLOSE,np.ones((3,3),np.uint8))
-    cs,_=cv.findContours(mask,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE)
+    small=cv.resize(img,None,fx=scale,fy=scale)
+    mask=ndimage.binary_closing(small<150,structure=np.ones((3,3),bool))
+    filled=ndimage.binary_fill_holes(mask)
     found=[]
-    for c in cs:
-        x,y,ww,hh=cv.boundingRect(c)
+    for x,y,ww,hh in cv.components(filled):
         if not (0.047*small.shape[1]<ww<.47*small.shape[1] and .77<ww/hh<1.26):continue
-        area=cv.contourArea(c)/(ww*hh)
+        area=filled[y:y+hh,x:x+ww].mean()
         if not .61<area<.89:continue
-        density=np.mean(mask[y:y+hh,x:x+ww])/255
+        density=np.mean(mask[y:y+hh,x:x+ww])
         if .08<density<.70:
             center=(x+ww/2)/scale,(y+hh/2)/scale
             if not any(math.dist(center,d[:2])<.035*w for d in found):
@@ -179,8 +166,8 @@ def recover_rows(img,lines,model):
     mask[:,mask.sum(axis=0)>H*.35]=0
     mask[:,:int(.065*W)]=0; mask[:,int(W*.935):]=0
     active=(mask.sum(axis=1)>max(4,int(W*.004))).astype('uint8')
-    active=cv.morphologyEx(active.reshape(-1,1),cv.MORPH_CLOSE,np.ones((max(2,int(typical*.12)),1),'uint8')).ravel()
-    edges=np.diff(np.r_[0,active,0])
+    active=ndimage.grey_closing(active,size=max(2,int(typical*.12)))
+    edges=np.diff(np.r_[0,active,0].astype(int))
     recovered=[];suspect=0
     for y,bot in zip(np.where(edges==1)[0],np.where(edges==-1)[0]):
         h=int(bot-y); mid=(bot+y)/2
@@ -295,8 +282,18 @@ class Reader:
         self.scanners={}
         self.model=None
     def scan(self,img,lang=None):
+        from portable_ocr import Detector,WinTesseract
         code=lang or self.lang
-        if code not in self.scanners:self.scanners[code]=Native(code,self.attempt%2==0)
+        if code in ('auto','chi_sim','chi_tra','jpn','eng'):
+            if self.model is None:self.model=LocalLines()
+            if not hasattr(self,'detector'):self.detector=Detector(RES)
+            return self.detector.detect(img,self.model)
+        code=code.removeprefix('tess:')
+        if code not in self.scanners:
+            if os.name=='nt':
+                self.scanners[code]=WinTesseract(code,self.attempt%2==0,DATA)
+            else:
+                self.scanners[code]=Native('tess:'+code,self.attempt%2==0)
         return self.scanners[code].read(img)
     def close(self):
         for s in self.scanners.values():s.close()
@@ -304,14 +301,14 @@ class Reader:
         raw=native_lines(p)
         base=' '.join(b['t'] for b in raw)
         notes=set(); fields=[]; drops=[]; stamps=[]
-        large=any(x['width']*x['height']>180000 and fitz.Rect(x['bbox']).get_area()>.08*p.rect.get_area() for x in p.get_image_info())
+        large=p.large
         good=len(norm(base))>=12 and not bad(base) and not script_issue(base,self.lang)
         if self.attempt==1 and good and not large:
             method='PDF'
             W,H=p.rect.width,p.rect.height
             lines=raw
         else:
-            method='Tesseract' if self.lang in SPECIAL else 'Vision'
+            method='PP-OCRv5' if self.lang in ('auto','chi_sim','chi_tra','jpn','eng') else 'Tesseract'
             img=raster(p,2380 if self.attempt==1 else (3120 if self.attempt%2==0 else 2700))
             H,W=img.shape
             from structure import scan_mask
@@ -332,15 +329,27 @@ class Reader:
             chinese=self.lang=='chi_sim' or (self.lang=='auto' and has_cn(''.join(b['t'] for b in lines)))
             if chinese:
                 if self.model is None:self.model=LocalLines()
-                method+=' + PP-OCRv5'
+                method='PP-OCRv5'
                 recovered,missing=recover_rows(img,lines,self.model)
                 if recovered or missing:notes.add('coverage')
                 lines+=recovered
                 for b in lines:
                     if b.get('recovered') or b['w']<.8*b['h']:continue
                     t=b['t']
+                    # Large front-page headings can lose an interior glyph at high confidence.
+                    # Require an independent second crop to agree and flag the result for review.
+                    if index==0 and b['y']<H*.4 and b['h']>H*.022 and len(t)>=8:
+                        tight,score=self.model.predict(crop(img,b,-.08))
+                        if tight!=t and score>.90:
+                            b['alternative']=tight
+                            notes.add('disagree')
+                            if len(tight)==len(t)+1 and any(tight[:i]+tight[i+1:]==t and has_cn(tight[i]) for i in range(1,len(t))):
+                                extra,quality=self.model.predict(crop(img,b,-.09))
+                                if extra==tight and quality>.90:
+                                    b.update(t=tight,c=min(score,quality),alternative=t)
+                                    continue
                     important=bool(STAMP.search(t) or ('年' in t and '月' in t))
-                    if not important and b['c']>=.99 and not bad(t) and self.attempt==1 and len(t)<6:continue
+                    if not important and b['c']>=.963 and not bad(t) and self.attempt==1:continue
                     alt,c=self.model.predict(crop(img,b))
                     if not alt:continue
                     if norm(alt)==norm(t):
@@ -532,10 +541,10 @@ def corroborate(boxes,ref,marks):
                     marks.add('reference')
         elif b.get('fieldCandidate'):
             # A candidate supported by an exact date, matching OCR prefix and local city index.
-            lookup=json.loads((RES/'Models/cities.json').read_text())
+            lookup=json.loads((RES/'Models/cities.json').read_text('utf8'))
             names={v for k,v in lookup.items() if k==city or (len(k)>=4 and len(k)==len(city) and k[:-1]==city[:-1])}
             nexttxt=' '.join(x['t'] for x in boxes if x['row']==b['row'])
-            found,_=read_fields([dict(b,t=nexttxt)],True,{},'Vision')
+            found,_=read_fields([dict(b,t=nexttxt)],True,{},'PP-OCRv5')
             if not any(f['date']==ref['date'] for f in found):continue
             matches=[]
             for name in names:

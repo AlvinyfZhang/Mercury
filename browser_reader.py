@@ -131,7 +131,7 @@ class Browser:
     def launch(self,headed):
         if self.engine: self.engine.close()
         self.headed=headed
-        self.engine=self.pw.chromium.launch(headless=not headed,chromium_sandbox=True)
+        self.engine=self.pw.chromium.launch(headless=not headed,chromium_sandbox=True,executable_path=os.environ.get('MERCURY_BROWSER'))
         self.context=self.engine.new_context(accept_downloads=False,service_workers='block',
                             viewport={'width':1360,'height':900},locale='zh-CN')
         self.context.route('**/*',self.guard)

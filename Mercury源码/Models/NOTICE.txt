@@ -4,3 +4,9 @@ inference.onnx and inference.yml are original. vocab.json is derived from the ch
 cities.json is an abridged Chinese to Latin place-name lookup derived from GeoNames via geonamescache 3.0.2.
 GeoNames, https://www.geonames.org/ , CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 The place-name suggestions require review. Gazetteer spellings may differ from a historical treaty.
+PP-OCRv5_mobile_det_onnx, PaddlePaddle, Apache 2.0.
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx
+Noto Sans SC, Noto Sans and Noto Sans Arabic are static instances of Google Fonts variable fonts (normal weight). SIL OFL 1.1, see the bundled OFL texts.
+https://github.com/google/fonts/tree/main/ofl/notosanssc
+https://github.com/google/fonts/tree/main/ofl/notosans
+https://github.com/google/fonts/tree/main/ofl/notosansarabic

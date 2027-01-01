@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><title>Mercury</title>
+<link rel="stylesheet" href="desktop.css"><script src="desktop.js" defer></script></head>
+<body><header><b>☿ Mercury</b><button id="web" data-en="Capture">网页采集</button><button id="pdf" data-en="Documents">文档识读</button><button id="sql" data-en="Import & API">入库与接口</button><span class="push"></span><button id="output" data-en="Data folder">采集目录</button><button id="lang">English</button></header>
+<aside><span id="status" role="status"></span><span id="error" role="alert"></span><span class="push"></span><span id="dbstatus"></span></aside>
+<main id="capture">
+<h1 data-en="Capture public pages">采集公开网页</h1>
+<label><input type="checkbox" checked id="gesture"><span data-en="Triple left-click in a browser or press Ctrl + Alt + G to analyze the address">浏览器内快速三击鼠标左键，或按 Ctrl + Alt + G 分析当前网页</span></label>
+<div class="row"><input id="url" type="url" placeholder="https://…" class="grow"><select id="mode"></select><button class="primary" id="analyze" data-en="Analyze">分析并推荐</button></div>
+<div class="row"><label><input id="pdfs" type="checkbox" checked><span data-en="Download PDFs">下载 PDF</span></label><label><input type="checkbox" checked id="ocr"><span data-en="Start OCR on download">自动识读</span></label><label><span data-en="Limit (0 for all)">采集上限（0 表示全部）</span> <input id="limit" type="number" min="0" value="100"></label><button id="crawl" disabled class="primary" data-en="Start">开始采集</button><button id="stop" data-en="Stop">停止</button></div>
+<article id="advice"></article>
+</main>
+<main hidden id="documents">
+<div class="row"><button id="pick" class="primary" data-en="Open PDFs">选择 PDF</button><select id="language"></select><select id="doc" class="grow"></select><button id="folder" data-en="Show files">打开结果</button></div>
+<div id="reader" hidden><div class="row"><button id="prev">←</button><span id="number"></span><button id="next">→</button><button id="issue" data-en="Next warning">下一个问题</button><strong id="warnings"></strong><span class="push"></span><button id="save" data-en="Save edits">保存修改</button><button id="accept" class="primary" data-en="Accept">确认保留</button><button id="retry" data-en="Discard and retry">删除结果并重识别</button></div>
+<div class="columns"><div><img id="original" alt="PDF"></div><div id="lines"></div></div></div>
+</main>
+<main hidden id="database">
+<div class="row"><button id="connect" data-en="Local MySQL">配置本机 MySQL</button><button id="test" data-en="Test">测试连接</button><button id="service" data-en="Start / stop API">启动或停止阅读接口</button><span id="endpoint"></span><span class="push"></span><button id="directory" data-en="Analyze collection">分析采集目录</button></div>
+<div id="credentials" hidden><p data-en="127.0.0.1 only. Use an existing MySQL database with TLS. Windows protects your password after a successful test.">仅连接 127.0.0.1 上已启用 TLS 的现有 MySQL 库。验证成功后由 Windows 加密保存密码。</p><div class="row"><input id="dbname" value="mercury_store" aria-label="Database"><input id="account" placeholder="用户名 / User"><input type="password" autocomplete="off" id="pass" placeholder="密码 / Password"><input type="number" value="3306" id="port"><button id="configure" data-en="Test and save">测试并保存</button></div></div>
+<h3 id="source"></h3>
+<div hidden id="plan">
+<div class="row"><button id="fields" data-en="1 · Fields">1 · 字段与关系</button><button id="decisions" data-en="2 · Body attachments">2 · 附件正文</button><button id="rules" data-en="3 · Cleaning">3 · 清洗规则</button><button id="add" data-en="Add item">＋ 新增</button><span class="push"></span><button id="fieldOK" data-en="Confirm fields">确认字段与附件</button><button id="ruleOK" data-en="Confirm cleaning">确认清洗</button><button id="preview" disabled data-en="Preview">预览清洗结果</button><button class="primary" disabled id="commit" data-en="Import">确认入库</button></div>
+<pre id="result"></pre><button id="restore" hidden data-en="Restore files">还原版式文件</button><div id="rows"></div>
+</div>
+</main>
+<dialog id="confirm"><p id="question"></p><form method="dialog"><button value="no" data-en="Cancel">取消</button> <button value="yes" class="primary" data-en="Confirm">确认</button></form></dialog>
+</body></html>

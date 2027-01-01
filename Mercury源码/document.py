@@ -1,11 +1,12 @@
 """Versioned per-PDF results. Each write stays in an isolated staging directory."""
 from recognize import *
-import tempfile, shutil, hashlib, fcntl, time, uuid, html
+from pdf_engine import render_pdf,Document,LOCK
+import tempfile, shutil, hashlib, time, uuid, html
 from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import structure
-VERSION=4
+VERSION=5
 NAMES=['正文.txt','原版可检索.pdf','文字排版.pdf','版面.html','质检.json']
 def hash_file(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -59,51 +60,8 @@ def html_output(rep):
 def same_view(original,target):
     def thumb(p):
         img=raster(p,700)
-        return cv.resize(img,(380,520),interpolation=cv.INTER_AREA)
-    return round(float(cv.absdiff(thumb(original),thumb(target)).mean()),4)
-
-CJK_FONT=fitz.Font("cjk")
-CJK_BYTES=CJK_FONT.buffer
-
-def lettering(target,info,hidden):
-    w,h=target.rect.width,target.rect.height
-    notes=set()
-    hh=statistics.median([b['h'] for b in info['boxes']] or [0.02])*h
-    font_added=False
-    for b in info['boxes']:
-        x,y=b['x']*w,b['y']*h
-        width,height=b['w']*w,b['h']*h
-        t=b['t']
-        if not t or not t.strip():continue
-        if width<=0 or height<=0:notes.add('bounds');continue
-        is_cn=has_cn(t) or bool(re.search('[ぁ-ヿ가-힣]',t))
-        bold=b['role']=='heading'
-        style='MercuryCJK' if is_cn else ('tibo' if bold else 'tiro')
-        if is_cn and not font_added:
-            target.insert_font(fontname=style,fontbuffer=CJK_BYTES)
-            font_added=True
-        # MuPDF's built-in horizontal CJK Type0 font has an em-width per glyph.
-        size=max(.5,min(height*.84,hh*(1.22 if bold else .9),width/max(len(t),1)*(1.12 if is_cn else 2.65)))
-        origin=fitz.Point(x,y+height*.5+size*.33)
-        if not is_cn and any(ord(c)>255 for c in t):
-            writer=fitz.TextWriter(target.rect)
-            font=fitz.Font('helv')
-            box,last=writer.append(origin,t,font=font,fontsize=size,right_to_left=False)
-            scale=width/max(0.1,last.x-x)
-            writer.write_text(target,morph=(origin,fitz.Matrix(scale,1)),render_mode=3 if hidden else 0)
-        else:
-            tw=CJK_FONT.text_length(t,fontsize=size) if is_cn else fitz.get_text_length(t,fontname=style,fontsize=size)
-            scale=width/max(.1,tw)
-            if scale<.42 or scale>2.15:notes.add('density')
-            if scale>1.2 and len(t)<=5 and is_cn:
-                # Letterspacing in a centered legal heading or a split signatory label.
-                for j,ch in enumerate(t):
-                    target.insert_text((x+width*j/len(t)+(width/len(t)-size)/2,origin.y),ch,fontname=style,fontsize=size,render_mode=3 if hidden else 0)
-                continue
-            target.insert_text(origin,t,fontname=style,fontsize=size,morph=(origin,fitz.Matrix(scale,1)),
-                   render_mode=3 if hidden else (2 if bold and is_cn else 0),border_width=.02,
-                   color=(0,0,0),fill=(0,0,0))
-    return notes
+        return cv.resize(img,(380,520))
+    return round(float(np.abs(thumb(original).astype(float)-thumb(target)).mean()),4)
 
 def layout_check(p,info):
     # Compare extracted positions, not just the amount of text on the page.
@@ -117,37 +75,20 @@ def layout_check(p,info):
     return errors
 
 def export(doc,report,folder):
-    facsimile=fitz.open();clean=fitz.open()
-    for i,info in enumerate(report['pages']):
-        src=doc[i]; w,h=src.rect.width,src.rect.height
-        page=facsimile.new_page(width=w,height=h)
-        rebuilt=clean.new_page(width=w,height=h)
-        notes=set(info['warnings'])-{'visual','offset','roundtrip'}
-        native=info['method']=='PDF' and not info['excluded'] and not info['revised']
-        if native or (not src.get_text('text').strip() and src.rotation==0 and src.first_annot is None):
-            if src.get_contents():page.show_pdf_page(page.rect,doc,i)
-        else:
-            # Flatten only pages whose old text layer must be suppressed or replaced.
-            pix=src.get_pixmap(matrix=fitz.Matrix(2600/max(w,h),2600/max(w,h)),alpha=False)
-            page.insert_image(page.rect,stream=pix.tobytes('jpeg',jpg_quality=96),keep_proportion=False)
-        if not native:notes.update(lettering(page,info,True))
-        for grid in info.get('grid',[]):
-            for cell in grid['cells']:
-                x,y,x2,y2=cell['rect']
-                rebuilt.draw_rect(fitz.Rect(x*w,y*h,x2*w,y2*h),color=(0,0,0),width=max(.4,w/1200))
-        notes.update(lettering(rebuilt,info,False))
-        info['visualMAE']=same_view(src,page)
-        if info['visualMAE']>3.0:notes.add('visual')
-        info['offsetLines']=layout_check(rebuilt,info)
-        if info['offsetLines']:notes.add('offset')
-        expected=norm(plain(info['boxes']))
-        got=norm(rebuilt.get_text())
-        if expected and abs(len(got)-len(expected))>max(2,.02*len(expected)):notes.add('roundtrip')
-        info['warnings']=sorted(notes)
-    for output,name in ((facsimile,NAMES[1]),(clean,NAMES[2])):
-        output.subset_fonts()
-        output.save(str(folder/name),garbage=3,deflate=True)
-        output.close()
+    render_pdf(doc,report['pages'],folder/NAMES[1],True)
+    render_pdf(doc,report['pages'],folder/NAMES[2],False)
+    with Document(folder/NAMES[1]) as facsimile,Document(folder/NAMES[2]) as clean:
+        for i,info in enumerate(report['pages']):
+            notes=set(info['warnings'])-{'visual','offset','roundtrip'}
+            info['visualMAE']=same_view(doc[i],facsimile[i])
+            if info['visualMAE']>3.0:notes.add('visual')
+            page=clean[i]
+            info['offsetLines']=layout_check(page,info)
+            if info['offsetLines']:notes.add('offset')
+            expected=norm(plain(info['boxes']))
+            got=norm(page.get_text())
+            if expected and abs(len(got)-len(expected))>max(2,.02*len(expected)):notes.add('roundtrip')
+            info['warnings']=sorted(notes)
     (folder/NAMES[0]).write_text('\n\f\n'.join(structure.text(info['blocks']) for info in report['pages']),encoding='utf8')
     (folder/NAMES[3]).write_text(html_output(report),encoding='utf8')
     report['hashes']={name:hash_file(folder/name) for name in NAMES[:-1]}
@@ -172,8 +113,16 @@ def process(path,lang='auto',action='read',token=None,change=None,notify=lambda 
     path=Path(path).resolve(strict=True)
     if path.suffix.lower()!='.pdf':raise ValueError('Only PDF files are accepted.')
     dest=destination(path)
-    with path.open('rb') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    if dest.parent.is_symlink():raise ValueError('Symlinks not allowed')
+    if os.name=='nt':dest.parent.mkdir(exist_ok=True)
+    with LOCK, ((dest.parent/(dest.name+'.lock')).open('a+b') if os.name=='nt' else path.open('rb')) as lock:
+        if os.name=='nt':
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         started=time.time()
         if action not in ('read','accept','retry','edit') or action!='read' and not token:raise ValueError('Approval required')
         fingerprint=hash_file(path)
@@ -183,7 +132,7 @@ def process(path,lang='auto',action='read',token=None,change=None,notify=lambda 
             old['accepted']=True
             atomic_json(dest/NAMES[-1],old)
             return dest
-        doc=fitz.open(path)
+        doc=Document(path)
         if doc.needs_pass or not doc.page_count:raise ValueError('Encrypted or empty PDF')
         lang=language(path) if lang=='auto' else lang
         if not re.fullmatch(r'[a-z_]{2,12}',lang):raise ValueError('Unknown language')

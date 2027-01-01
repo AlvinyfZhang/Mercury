@@ -1,6 +1,8 @@
 # Mercury 使用指南
 
-[打开 Mercury](Mercury.app)　·　[独立版 ZIP](Mercury-macOS-arm64.zip)　·　[查看现有识别结果](条约数据/附件/Mercury%20OCR/)　·　[验收报告](条约数据/Mercury验收/验收报告.md)
+[下载安装包及系统要求](README.md) · [阅读接口](MercuryAPI/接入指南.md) · [授权说明](DEPENDENCIES.md)
+
+以下快捷键与拖入方式适用于 Mac。Windows 可在浏览器内三击左键或按 Ctrl+Alt+G，在文档页点击“选择 PDF”。
 
 ## 一分钟上手
 
@@ -18,7 +20,7 @@
 
 ## 数据入库
 
-成功采集及识读后，Mercury 1.2 会自动切到「数据入库」。字段和清洗都由你确认，先预览再提交。也可以按 ⌘3 打开。建议、保护列、MySQL 连接、完整版式还原和溯源查询见 [MySQL 使用说明](MySQL工具/使用说明.md)。应用 ZIP 不含服务器、数据库和密码，请从原项目目录启动以连接这台 Mac 已安装的实例。
+完成采集和识读后，Mercury 自动显示字段和清洗建议。分别确认两项后预览，最后确认才写入。首次配置用户已有的本机 MySQL 后可自动重连，详见 [连接方法](README.md)。
 
 ## 版式和文字分开查看
 
@@ -44,9 +46,9 @@
 ## 技术与适用范围
 
 - 动态网站使用独立 Chromium，新窗口不复制原浏览器的登录状态。操作数、记录数及访问边界见 [采集说明](网页采集助手使用说明.md)。网站需要联网访问，文档识读可以离线运行。
-- 有可靠文字层的页面优先读取文字及其坐标。扫描件使用 [Apple Vision](https://developer.apple.com/documentation/vision/recognizing-text-in-images) 或 Tesseract。中文行配合 [PP-OCRv5](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx) 局部复读。部分单字分歧会用多个裁切窗口复验。地名表由 [GeoNames](https://www.geonames.org/export/) 数据整理，来源和许可证见包内 Models/NOTICE.txt。
+- 有可靠文字层时提取文字及其坐标。扫描件用 PP-OCRv5 和 Tesseract。OCR、日期与地点候选、版式回读在本机完成。
 - 版面检查包含文字框越界、交叠或过密、漏行线索、导出后位置回读、文字长度变化和原版渲染差异等。签字栏通过相对位置、高度、相邻职衔和置信度判断，印章通过轮廓和墨迹结构判断。日期和签署地点有保留优先级。对压字、潦草签名、复杂语言和低质扫描仍需人工判断。
-- ZIP 解压后可在本机独立使用，内置 Python 运行时、识别模型和浏览器组件，适配 Apple 芯片 Mac，使用本地临时签名，未做 Apple 公证。当前目录带有 treaty.json 时保留原目录工作流，移动到其他位置单独运行时，默认采集位置为用户「文稿/Mercury」。手动 OCR 结果始终保存在原件旁。
+- 两种 Mac 架构分别提供 ZIP。独立使用时采集目录为文稿中的 Mercury 文件夹。在已有 treaty.json 的目录内运行时沿用旧目录。
 - 四指触发依赖系统多点触控接口，可能需要重新允许 Mercury 的浏览器自动化授权。不要同时打开旧的网页助手和 Mercury，以免手势或快捷键冲突。
 
 ## Quick start in English

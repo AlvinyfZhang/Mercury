@@ -105,7 +105,7 @@ func cache(_ pdf:URL)->(URL,Report)? {
     let key=SHA256.hash(data:Data(name.utf8)).prefix(8).map{String(format:"%02x",$0)}.joined()
     let dir=pdf.deletingLastPathComponent().appendingPathComponent("Mercury OCR").appendingPathComponent(prefix+"-"+key)
     guard let data=try? Data(contentsOf:dir.appendingPathComponent("质检.json")),
-          let result=try? JSONDecoder().decode(Report.self,from:data), result.version==4, !result.pages.isEmpty,
+          let result=try? JSONDecoder().decode(Report.self,from:data), result.version==5, !result.pages.isEmpty,
           (try? digestFile(pdf))==result.sourceSHA256 else{return nil}
     for n in ["正文.txt","原版可检索.pdf","文字排版.pdf","版面.html"] {
         guard let hash=result.hashes[n],(try? digestFile(dir.appendingPathComponent(n)))==hash else{return nil}
@@ -117,6 +117,7 @@ func core(_ req:[String:Any],launched:(Process)->Void={_ in},update:(Event,Strin
     p.executableURL=assets.appendingPathComponent("Core/MercuryCore")
     p.currentDirectoryURL=assets
     var env=ProcessInfo.processInfo.environment
+    env["MERCURY_BROWSER"]=assets.appendingPathComponent("Chromium.app/Contents/MacOS/Chromium").path
     env["MERCURY_SCAN"]=assets.appendingPathComponent("NativeScan").path
     env["MERCURY_RESOURCES"]=assets.path
     env["MERCURY_TESS"]=assets.appendingPathComponent("tessdata").path
@@ -164,6 +165,8 @@ func core(_ req:[String:Any],launched:(Process)->Void={_ in},update:(Event,Strin
     @Published var fieldOK=false
     @Published var ruleOK=false
     @Published var storeWorking=false
+    @Published var connectionInfo=""
+    @Published var apiProcess:Process?
     @Published var storePane=0
     @Published var storeSearch=""
     @Published var storeMessage=""

@@ -46,7 +46,7 @@ async function show(id){
 async function list(){
  $('list').replaceChildren();$('article').replaceChildren();
  $('prev').disabled=$('next').disabled=true;
- if(!$('batch').value){$('status').textContent='尚无已确认的新版批次。';add($('article'),'h1','暂无已发布内容');add($('article'),'p','可选择测试库查看模拟数据，或在 Mercury 中确认入库。');return}
+ if(!$('batch').value){$('status').textContent='尚无已确认的新版批次。';add($('article'),'h1','暂无已发布内容');add($('article'),'p','请先在 Mercury 中确认入库。');return}
  const r=await get('records',{batch:$('batch').value,q:$('search').value,offset});
  $('status').textContent='共 '+r.total+' 条 · 第 '+(1+offset/20)+' 页';
  $('prev').disabled=!offset;$('next').disabled=offset+20>=r.total;
@@ -61,7 +61,7 @@ async function reload(){
 }
 function run(p){p.catch(e=>{$('status').textContent=e.message})}
 if($('article') && $('db')){
- $('db').value=new URLSearchParams(location.search).get('demo')==='1'?'1':'0';
+ $('db').value='0';
  $('db').onchange=()=>run(reload());$('batch').onchange=()=>{offset=0;run(list())};
  document.querySelector('form').onsubmit=e=>{e.preventDefault();offset=0;run(list())};
  $('prev').onclick=()=>{offset-=20;run(list())};$('next').onclick=()=>{offset+=20;run(list())};run(reload());

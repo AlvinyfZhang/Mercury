@@ -17,20 +17,17 @@ def vector(p):
     return horizontals,verticals
 
 def raster_rules(img):
-    import cv2 as cv,numpy as np
+    import image_ops as cv,numpy as np
     h,w=img.shape
     k=min(1.,1250/h)
-    pix=cv.resize(img,None,fx=k,fy=k,interpolation=cv.INTER_AREA)
+    pix=cv.resize(img,None,fx=k,fy=k)
     h,w=pix.shape
     ink=(pix<165).astype('uint8')
     out=[]
     for vert in (False,True):
         kernel=(max(18,h//45),1) if vert else (1,max(30,w//14))
-        strokes=cv.morphologyEx(ink,cv.MORPH_OPEN,np.ones(kernel,'uint8'))
-        contours,_=cv.findContours(strokes,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE)
         lines=[]
-        for c in contours:
-            x,y,dx,dy=cv.boundingRect(c)
+        for x,y,dx,dy in cv.strokes(ink,kernel):
             if vert and dx<=8:lines.append(((x+dx/2)/w,y/h,(y+dy)/h))
             if not vert and dy<=8:lines.append((x/w,(y+dy/2)/h,(x+dx)/w))
         out.append(lines)
@@ -43,14 +40,12 @@ def split_note(hs,vs):
 def scan_mask(img):
     hs,vs=raster_rules(img)
     y=split_note(hs,vs)
-    import numpy as np, cv2 as cv
+    import numpy as np, image_ops as cv
     h,w=img.shape
     if not y:
         # Hairlines can disappear when a scan is downscaled. Detect them before resizing.
-        lines=cv.morphologyEx((img<224).astype('uint8'),cv.MORPH_OPEN,np.ones((1,max(20,w//9)),'uint8'))
         segs=[]
-        for contour in cv.findContours(lines,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE)[0]:
-            x,top,dx,dy=cv.boundingRect(contour)
+        for x,top,dx,dy in cv.strokes((img<224).astype('uint8'),(1,max(20,w//9))):
             if dy<.004*h:segs.append((x/w,top/h,(x+dx)/w))
         y=split_note(segs,vs)
     if not y:return img,None
@@ -107,10 +102,7 @@ def annotate(page,p,img=None):
     hs,vs=vector(p)
     if not hs and page['method']!='PDF':
         if img is None:
-            import numpy as np,pymupdf as pdf
-            s=2380/max(p.rect.width,p.rect.height)
-            pix=p.get_pixmap(matrix=pdf.Matrix(s,s),colorspace=pdf.csGRAY)
-            img=np.frombuffer(pix.samples,dtype=np.uint8).reshape(pix.height,pix.width)
+            img=p.raster(2380)
         hs,vs=raster_rules(img)
     cutoff=split_note(hs,vs)
     if cutoff and page['method']=='PDF':

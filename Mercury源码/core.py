@@ -12,7 +12,7 @@ def event(**kw):print('@Mercury@'+json.dumps(kw,ensure_ascii=False,separators=('
 
 def run(req):
     op=req['op']
-    if op in ('profile','dryrun','import','dbstatus','restore'):
+    if op in ('autostatus','configure','profile','dryrun','import','dbstatus','restore'):
         from import_plan import dispatch
         event(**dispatch(req))
         return 0
@@ -21,13 +21,17 @@ def run(req):
         dest=process(req['pdf'],req.get('language','auto'),op,req.get('token'),req.get('change'),lambda p,n:event(page=p,total=n))
         event(folder=str(dest))
         return 0
+    if op=='serve':
+        from server import serve
+        serve()
+        return 0
     if op=='check':
-        import pymupdf,cv2,onnxruntime,playwright.sync_api,defusedxml
+        import pypdfium2,reportlab,onnxruntime,playwright.sync_api,defusedxml
         from recognize import LocalLines
         LocalLines()
         from browser_reader import sync_playwright
         with sync_playwright() as pw:
-            b=pw.chromium.launch(headless=True,chromium_sandbox=True)
+            b=pw.chromium.launch(headless=True,chromium_sandbox=True,executable_path=os.environ.get("MERCURY_BROWSER"))
             p=b.new_page();p.set_content('<h1>Mercury</h1>');assert p.title()=='' and p.inner_text('h1')=='Mercury'
             b.close()
         event(check='PASS')
@@ -50,7 +54,7 @@ def run(req):
         limit=int(req.get('limit',0))
         status=pc.run(Namespace(config=p,all=limit==0,limit=limit or 100,offline=False,no_ocr=False,
                                  refresh=p.name!='treaty.json',refresh_files=False))
-        report=json.loads((dest/'采集报告.json').read_text())
+        report=json.loads((dest/'采集报告.json').read_text("utf8"))
         event(summary=[report[k] for k in ('详情成功','下载成功','失败数')],stop=report['栏目统计'].get('停止原因',''))
         return status
     raise ValueError('Unknown action')

@@ -1,5 +1,5 @@
 import Foundation
-import Vision
+
 
 struct Line: Encodable {
     var x:Double
@@ -35,25 +35,7 @@ func recognize(_ data:Data, _ w:Int, _ h:Int, _ lang:String, _ alt:Bool, _ api:O
         }
         return lines
     }
-    guard let provider=CGDataProvider(data:data as CFData),let img=CGImage(width:w,height:h,bitsPerComponent:8,
-        bitsPerPixel:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:[],provider:provider,decode:nil,
-        shouldInterpolate:false,intent:.defaultIntent) else {return []}
-    let req=VNRecognizeTextRequest()
-    req.recognitionLevel = .accurate
-    let code=languages.first{$0.0==lang}?.2 ?? ""
-    if code.isEmpty {
-        req.recognitionLanguages=["zh-Hans","en-US","fr-FR","es-ES","ru-RU"]
-        req.automaticallyDetectsLanguage=true
-    } else {req.recognitionLanguages=code=="en-US" ? [code] : [code,"en-US"]}
-    req.minimumTextHeight=alt ? 0.002 : 0.0035
-    req.usesLanguageCorrection=true
-    try VNImageRequestHandler(cgImage:img,options:[:]).perform([req])
-    return (req.results ?? []).compactMap { obs in
-        guard let v=obs.topCandidates(1).first else{return nil}
-        let bb=obs.boundingBox
-        return Line(x:bb.minX*Double(w),y:(1-bb.maxY)*Double(h),w:bb.width*Double(w),h:bb.height*Double(h),
-                    t:v.string,c:Double(v.confidence))
-    }
+    return []
 }
 @main struct NativeScan {
     static func main() {
@@ -63,7 +45,7 @@ func recognize(_ data:Data, _ w:Int, _ h:Int, _ lang:String, _ alt:Bool, _ api:O
         let lang=code.hasPrefix("tess:") ? String(code.dropFirst(5)):code
         let alt=CommandLine.arguments[2]=="1"
         var api:OpaquePointer?
-        if code.hasPrefix("tess:") || (lang != "auto" && languages.first(where:{$0.0==lang})?.2 == "") {
+        do {
             api=TessBaseAPICreate()
             guard let api,TessBaseAPIInit3(api,CommandLine.arguments[3],lang)==0 else {exit(3)}
         }

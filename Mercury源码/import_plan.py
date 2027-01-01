@@ -365,10 +365,10 @@ def save_mysql(prepared,role='app',test_failure=False):
     batch=summary['batch'];prefix=summary['prefix']
     if role not in ('app','test'):raise ValueError('Invalid role')
     with connect(role) as db,db.cursor() as cur:
-        cur.execute('SELECT DATABASE(),@@version_with_update')
+        cur.execute('SELECT DATABASE(),VERSION()')
         schema,ver=cur.fetchone()
-        if schema!=('mercury_store' if role=='app' else 'mercury_fixture'):raise ValueError('Unexpected database')
-        lock=schema+'_'+prefix
+        if role=='test' and schema!='mercury_fixture':raise ValueError('Unexpected database')
+        lock='mercury_'+token([schema,prefix])[:40]
         cur.execute('SELECT GET_LOCK(%s,20)',(lock,))
         if cur.fetchone()[0]!=1:raise ValueError('数据库繁忙 / Database busy')
         try:
@@ -444,6 +444,12 @@ def save_mysql(prepared,role='app',test_failure=False):
 
 def dispatch(req):
     op=req['op']
+    if op=='configure':
+        from mysql_local import configure
+        return {'dbstatus':configure(req)}
+    if op=='autostatus':
+        from mysql_local import autostatus
+        return {'dbstatus':autostatus()}
     if op=='dbstatus':
         from mysql_local import status
         return {'dbstatus':status()}

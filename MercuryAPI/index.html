@@ -1,4 +1,4 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mercury · 文献阅读</title><link rel="stylesheet" href="/reader.css"></head>
-<body><header><strong>Mercury</strong><span>本机文献阅读</span><select aria-label="数据来源" id="db"><option value="0">正式库</option><option value="1">测试库 · 模拟数据</option></select><select id="batch" aria-label="批次"></select></header>
+<body><header><strong>Mercury</strong><span>本机文献阅读</span><select aria-label="数据来源" id="db"><option value="0">已连接的本机数据库</option></select><select id="batch" aria-label="批次"></select></header>
 <main><aside><form><input type="search" placeholder="搜索标题或正文" id="search"><button>搜索</button></form><p id="status"></p><nav id="list"></nav><div><button id="prev">上一页</button> <button id="next">下一页</button></div></aside>
 <article id="article"><h1>选择文献</h1><p>通过 MySQL 读取正文，网页独立控制字号、行距与表格样式。</p></article></main><script type="module" src="/reader.js"></script></body></html>

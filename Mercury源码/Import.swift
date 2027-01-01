@@ -129,6 +129,8 @@ extension Model {
                         }
                     }else if let status=e.dbstatus{
                         self.storeMessage=status
+                        if ["dbstatus","configure"].contains(request["op"] as? String ?? ""){self.connectionInfo=status}
+                        if request["op"] as? String=="configure"{self.storePreview=nil;self.fieldOK=false;self.ruleOK=false}
                         if request["op"] as? String=="restore"{NSWorkspace.shared.open(URL(fileURLWithPath:status))}
                     }
                     self.checkProposal()
@@ -154,7 +156,7 @@ extension Model {
                 guard let r=storePreview, storeReceipt==nil else{return}
                 let alert=NSAlert()
                 alert.messageText=l("按当前选择清洗并写入 MySQL？","Clean and write this batch to MySQL?")
-                let destination="mercury_store  ·  "+r.prefix
+                let destination="MySQL  ·  "+r.prefix
                 let count=r.counts["records"] ?? 0
                 alert.informativeText=destination+"\n"+p.source+"\n"+l("将写入 \(count) 条记录，保存 \(r.assetCount) 个 OCR 文件。暂缓 \(r.held) 份待复核文档的识读内容。原始文件不会修改。","Write \(count) records and \(r.assetCount) OCR files. Withhold OCR for \(r.held) documents. Source files will stay intact.")
                 alert.addButton(withTitle:l("取消","Cancel"))
@@ -188,7 +190,8 @@ struct StoreView:View{
             HStack(spacing:12){
                 Image(systemName:"cylinder.split.1x2.fill").font(.title2).foregroundStyle(teal)
                 Text("MySQL").font(.title2.bold())
-                Text("mercury_store").font(.system(.body,design:.monospaced)).foregroundStyle(.secondary)
+                Button(m.l("配置连接","Connection")){m.setupDatabase()}.disabled(!m.canPlan)
+                Button(m.apiProcess==nil ? m.l("启动阅读接口","Start API"):m.l("停止接口","Stop API")){m.toggleService()}
                 Spacer()
                 Button(m.l("测试连接","Test connection")){m.runStore(["op":"dbstatus"],label:m.l("连接中…","Connecting…"))}.disabled(!m.canPlan)
                 Button("Workbench"){m.showWorkbench()}
@@ -198,6 +201,7 @@ struct StoreView:View{
                 }
             }.controlSize(.large)
             Divider()
+            if !m.connectionInfo.isEmpty{Text(m.connectionInfo).font(.caption).textSelection(.enabled)}
             if let p=m.storeProposal{
                 HStack(alignment:.top,spacing:16){
                     sidebar(p).frame(width:264)
@@ -391,7 +395,7 @@ struct StoreView:View{
                 Panel{
                     VStack(alignment:.leading,spacing:10){
                         Text(m.storeReceipt==nil ? m.l("待写入 • 尚未提交","Preview • Not committed"):m.l("本批已在库中","Batch stored")).font(.title3.bold())
-                        Text("mercury_store  /  "+r.prefix+"…").monospaced().textSelection(.enabled)
+                        Text("MySQL  /  "+r.prefix+"…").monospaced().textSelection(.enabled)
                         Text("ID  "+r.batch).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
                         ForEach(tableOrder,id:\.self){table in
                             if let n=r.counts[table]{Text(m.tableName(table)+"   "+String(n))}
@@ -538,5 +542,65 @@ struct RuleCard:View{
     func move(_ delta:Int){
         guard let i=m.storeProposal?.rules.firstIndex(where:{$0.id==item.id}),m.storeProposal?.rules.indices.contains(i+delta)==true else{return}
         m.storeProposal?.rules.swapAt(i,i+delta);m.revise(false)
+    }
+}
+
+extension Model {
+    func connectOnLaunch() {
+        let key=storeTask
+        DispatchQueue.global(qos:.utility).async{
+            let result:String
+            do{result=try core(["op":"autostatus"]).dbstatus ?? ""}
+            catch{result="MySQL · "+error.localizedDescription}
+            DispatchQueue.main.async{if self.storeTask==key{self.connectionInfo=result}}
+        }
+    }
+    func setupDatabase() {
+        let panel=NSAlert()
+        panel.messageText=l("连接本机 MySQL","Local MySQL")
+        panel.informativeText=l("TCP 使用 127.0.0.1。填写套接字时优先使用该路径。测试成功后密码存入系统钥匙串，启动时自动检查连接。","TCP uses 127.0.0.1. A socket path takes priority. Password stored in Keychain after verification. Reconnects on startup.")
+        let view=NSView(frame:NSRect(x:0,y:0,width:390,height:176))
+        var entries=[NSTextField]()
+        let labels=[l("数据库名","Database"),l("用户名","User"),l("密码","Password"),l("端口","Port"),"Socket"]
+        for i in 0..<5{
+            let y=144-34*i
+            let label=NSTextField(labelWithString:labels[i])
+            label.frame=NSRect(x:0,y:y,width:94,height:25)
+            view.addSubview(label)
+            let entry:NSTextField=i==2 ? NSSecureTextField():NSTextField()
+            entry.frame=NSRect(x:98,y:y,width:290,height:26)
+            if i==0{entry.stringValue="mercury_store"}
+            if i==3{entry.stringValue="3306"}
+            if i==4{entry.placeholderString="/tmp/mysql.sock"}
+            entries.append(entry);view.addSubview(entry)
+        }
+        panel.accessoryView=view
+        panel.addButton(withTitle:l("测试并保存","Test and save"))
+        panel.addButton(withTitle:l("取消","Cancel"))
+        if panel.runModal() == .alertFirstButtonReturn{
+            runStore(["op":"configure","database":entries[0].stringValue,"user":entries[1].stringValue,"password":entries[2].stringValue,"port":entries[3].stringValue,"socket":entries[4].stringValue],label:l("测试中","Testing"))
+        }
+    }
+    func toggleService(){
+        if let p=apiProcess{p.terminate();apiProcess=nil;return}
+        do {
+            let p=Process(),input=Pipe()
+            p.executableURL=assets.appendingPathComponent("Core/MercuryCore")
+            p.standardInput=input
+            p.standardOutput=FileHandle.nullDevice
+            p.standardError=FileHandle.nullDevice
+            var env=ProcessInfo.processInfo.environment
+            env["MERCURY_RESOURCES"]=assets.path
+            env["MERCURY_WORKSPACE"]=project.path
+            p.environment=env
+            p.terminationHandler={proc in DispatchQueue.main.async{
+                if self.apiProcess===proc{self.apiProcess=nil;self.storeMessage=self.l("服务已停止，请核对 8765 端口。","Server stopped. Check port 8765.")}
+            }}
+            try p.run()
+            apiProcess=p
+            try input.fileHandleForWriting.write(contentsOf:Data("{\"op\":\"serve\"}\n".utf8))
+            try input.fileHandleForWriting.close()
+            storeMessage="http://127.0.0.1:8765/"
+        }catch{storeMessage=error.localizedDescription}
     }
 }

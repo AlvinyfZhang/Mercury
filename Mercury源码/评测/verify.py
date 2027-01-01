@@ -1,7 +1,7 @@
 from pathlib import Path
 from collections import Counter
 import hashlib,json,csv,re,unicodedata,sys
-import pymupdf as pdf
+import pypdfium2 as pdf
 base=Path(__file__).resolve().parents[2]/'条约数据'
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -16,15 +16,15 @@ for report in sorted((base/'附件/Mercury OCR').glob('*/质检.json')):
     for filename,h in r['hashes'].items():assert sha(report.parent/filename)==h
     actual=(report.parent/'正文.txt').read_text().split('\f')
     stats['needsReview']+=int(not r['accepted'] and any(p['warnings'] for p in r['pages']))
-    with pdf.open(src) as a, pdf.open(report.parent/'原版可检索.pdf') as b, pdf.open(report.parent/'文字排版.pdf') as c:
+    with pdf.PdfDocument(src) as a, pdf.PdfDocument(report.parent/'原版可检索.pdf') as b, pdf.PdfDocument(report.parent/'文字排版.pdf') as c:
         assert len(a)==len(b)==len(c)==len(r['pages'])==len(actual)
         for i,info in enumerate(r['pages']):
             stats['pages']+=1
-            assert all(abs(x-y)<1 for d in (b,c) for x,y in zip(d[i].rect,a[i].rect))
+            assert all(abs(x-y)<1 for d in (b,c) for x,y in zip(d[i].get_size(),a[i].get_size()))
             for typ,doc in [('facsimile',b),('layout',c)]:
                 page=doc[i]
-                img=page.get_pixmap(matrix=pdf.Matrix(144/page.rect.height,144/page.rect.height))
-                text=key(page.get_text())
+                img=page.render(scale=144/page.get_height())
+                text=key(page.get_textpage().get_text_bounded())
                 if not text:print('EMPTY',src.name,i+1,typ)
                 stats[typ]+=bool(text)
             stats['nonempty']+=bool(key(actual[i]))

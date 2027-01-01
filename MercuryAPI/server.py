@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys,json,re,os
 from contextlib import contextmanager
-HERE=Path(__file__).resolve().parent
+HERE=Path(os.environ['MERCURY_RESOURCES'])/'MercuryAPI' if 'MERCURY_RESOURCES' in os.environ else Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent/'Mercury源码'))
 from mysql_local import connect
 from import_plan import identifier
@@ -30,10 +30,10 @@ async def guard(request,call_next):
 def cursor(demo):
     try:
         with connect('viewer') as db,db.cursor() as c:
-            if demo:db.select_db('mercury_fixture')
+            if demo:raise HTTPException(404,'Demo disabled in distributed builds')
             c.execute('START TRANSACTION READ ONLY')
             yield c
-    except (OSError,pymysql.MySQLError) as err:
+    except (ValueError,OSError,pymysql.MySQLError) as err:
         raise HTTPException(503,'Local database unavailable') from err
 
 @app.get('/')
@@ -105,6 +105,10 @@ def record(batch:str,record_no:int,demo:bool=False):
                                  for i,url,label,flag,reason in c]
         return data
 
-if __name__=='__main__':
+def serve():
     import uvicorn
-    uvicorn.run(app,host='127.0.0.1',port=config['port'],access_log=False,limit_concurrency=24)
+    uvicorn.run(app,host='127.0.0.1',port=config['port'],access_log=False,limit_concurrency=24,loop='asyncio',http='h11',ws='none')
+
+
+if __name__=='__main__':
+    serve()

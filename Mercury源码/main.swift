@@ -50,7 +50,7 @@ func keyAction(){DispatchQueue.main.async{(NSApp.delegate as? MercuryDelegate)?.
     @objc func store(){model.tab=2;show()}
     @objc func pick(){model.pick()}
     @objc func show(){model.show()}
-    func applicationDidFinishLaunching(_ notification:Notification){show()}
+    func applicationDidFinishLaunching(_ notification:Notification){show();model.connectOnLaunch()}
     func application(_ application:NSApplication,open urls:[URL]){
         let docs=urls.filter{$0.pathExtension != "mercurybatch"}
         if !docs.isEmpty{model.add(docs);show()}
@@ -67,6 +67,7 @@ func keyAction(){DispatchQueue.main.async{(NSApp.delegate as? MercuryDelegate)?.
             a.runModal()
             return .terminateCancel
         }
+        model.apiProcess?.terminate()
         return .terminateNow
     }
 }
